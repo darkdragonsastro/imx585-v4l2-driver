@@ -761,6 +761,24 @@ static int imx585_set_ctrl(struct v4l2_ctrl *ctrl)
 	get_mode_table(imx585, fmt->code, &mode_list, &num_modes);
 	mode = v4l2_find_nearest_size(mode_list, num_modes, width, height,
 				      fmt->width, fmt->height);
+	if (!mode) {
+		/*
+		 * Transient fmt/ctrl mismatch: e.g. wide_dynamic_range was just
+		 * cleared while the active format is still the 16-bit ClearHDR
+		 * code, so get_mode_table() returned an empty list (the mono
+		 * Y16 entry is gated on clear_hdr). This happens when the
+		 * control is toggled between close() and runtime suspend, and
+		 * the nested s_ctrl calls (VBLANK/HBLANK issued by
+		 * imx585_set_framing_limits()) would dereference a NULL mode.
+		 * Fall back to the nearest mode from the full table; framing
+		 * is recomputed against the correct table by the
+		 * wide_dynamic_range handler itself.
+		 */
+		mode = v4l2_find_nearest_size(supported_modes,
+					      ARRAY_SIZE(supported_modes),
+					      width, height,
+					      fmt->width, fmt->height);
+	}
 
 	switch (ctrl->id) {
 	case V4L2_CID_WIDE_DYNAMIC_RANGE:
